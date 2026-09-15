@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Печатаю как секретарь — Игровой тренажёр</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700;800&family=PT+Sans:wght@400;700&family=PT+Mono&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --sky-top:#BFE9FF; --sky-bottom:#EAFBEF; --ink:#2B2250;
+    --sun:#FFC93C; --coral:#FF6B5B; --leaf:#2FAE76; --berry:#8C54FF;
+    --cloud:#FFFFFF; --cloud-shadow: 0 10px 0 rgba(43,34,80,0.12);
+    --eco-light:#BFF1DA; --eco-dark:#1F8F60;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;height:100%;}
+  body{
+    font-family:'PT Sans', sans-serif; color:var(--ink);
+    background:linear-gradient(180deg,var(--sky-top) 0%, var(--sky-bottom) 65%, #DFF6E3 100%);
+    min-height:100vh; overflow-x:hidden; -webkit-font-smoothing:antialiased;
+  }
+  h1,h2,h3,.display{ font-family:'Unbounded', sans-serif; }
+  .app{ max-width:960px; margin:0 auto; padding:18px 18px 40px; min-height:100vh; display:flex; flex-direction:column; }
+  
+  .topbar{ display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:14px; }
+  .brand{ display:flex; align-items:center; gap:10px; }
+  .brand-badge{ width:44px;height:44px;border-radius:14px; background:var(--berry); display:flex;align-items:center;justify-content:center; box-shadow:0 6px 0 rgba(140,84,255,0.35); font-size:22px; }
+  .brand-text .t1{font-size:12px;letter-spacing:.08em;text-transform:uppercase;opacity:.6;font-weight:700;}
+  .brand-text .t2{font-family:'Unbounded';font-weight:700;font-size:18px;line-height:1.1;}
+  .layout-hint{ background:var(--cloud); border-radius:14px; padding:8px 14px; font-size:13px; box-shadow:var(--cloud-shadow); max-width:260px; }
+  .layout-hint b{color:var(--berry);}
+
+  .screen{display:none;flex:1;}
+  .screen.active{display:flex;flex-direction:column;}
+
+  /* MAP */
+  #screen-map{position:relative;}
+  .map-intro{text-align:center;margin:6px 0 18px;}
+  .map-intro h1{font-size:26px;margin:0 0 6px;}
+  .map-intro p{margin:0;opacity:.75;font-size:15px;}
+  .roadwrap{ position:relative; flex:1; min-height:460px; background:var(--cloud); border-radius:26px; box-shadow:var(--cloud-shadow); overflow:hidden; }
+  .roadwrap svg{position:absolute;inset:0;width:100%;height:100%;}
+  .node{
+    position:absolute; transform:translate(-50%,-50%); width:78px;height:78px; border-radius:50%;
+    display:flex;flex-direction:column;align-items:center;justify-content:center; cursor:pointer; border:none;
+    font-family:'Unbounded'; color:#fff; background:linear-gradient(180deg,#B9B4D6,#9C96C2);
+    box-shadow:0 8px 0 rgba(43,34,80,0.18); transition:transform .15s ease;
+  }
+  .node .num{font-size:20px;font-weight:700;}
+  .node .stars{font-size:11px;margin-top:2px;letter-spacing:1px;}
+  .node.unlocked{background:linear-gradient(180deg,#8C54FF,#6E3AE0);}
+  .node.done{background:linear-gradient(180deg,#2FAE76,#1F8F60);}
+  .node.locked{opacity:.65;cursor:pointer;}
+  .node:hover{transform:translate(-50%,-50%) scale(1.07);}
+  .mascot-spot{ position:absolute; transform:translate(-50%,-115%); transition:left .5s ease, top .5s ease; pointer-events:none; }
+  .node-label{ position:absolute; top:100%; margin-top:6px; font-size:11px; font-weight:700; text-align:center; width:130px; left:50%; transform:translateX(-50%); color:var(--ink); opacity:.8; }
+
+  /* GAME */
+  #screen-game{gap:16px;}
+  .game-top{ display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap; }
+  .back-btn{ background:var(--cloud);border:none;border-radius:12px;padding:10px 14px; font-family:'Unbounded';font-size:13px;cursor:pointer;box-shadow:var(--cloud-shadow);color:var(--ink); }
+  .level-title{font-family:'Unbounded';font-size:16px;text-align:center;flex:1;}
+  .stats{ display:flex;gap:8px; }
+  .stat-pill{ background:var(--cloud);border-radius:12px;padding:8px 12px;font-size:12px;font-weight:700; box-shadow:var(--cloud-shadow);min-width:64px;text-align:center; }
+  .stat-pill .v{font-family:'Unbounded';font-size:16px;display:block;color:var(--berry);}
+  .stage{ background:var(--cloud); border-radius:26px; box-shadow:var(--cloud-shadow); padding:34px 30px; position:relative; display:flex; align-items:center; gap:24px; }
+  .mascot-box{width:100px;flex:none;display:flex;justify-content:center;}
+  .textwrap{flex:1;}
+  .target-text{ font-family:'PT Mono', monospace; font-size:clamp(20px,3.4vw,30px); line-height:1.7; letter-spacing:1px; word-break:break-word; }
+  .ch{opacity:.35;}
+  .ch.correct{opacity:1;color:var(--leaf);}
+  .ch.current{ opacity:1; background:var(--sun); border-radius:5px; color:var(--ink); animation:pulse 1s infinite; }
+  .ch.wrong-flash{ color:#fff;background:var(--coral);border-radius:5px; }
+  @keyframes pulse{0%,100%{filter:brightness(1);}50%{filter:brightness(1.25);}}
+  
+  /* KEYBOARD */
+  .kbd{ background:var(--cloud); border-radius:22px; box-shadow:var(--cloud-shadow); padding:16px; display:flex;flex-direction:column;align-items:center;gap:6px; }
+  .kbd-row{display:flex;gap:6px;}
+  .key{ width:38px;height:38px; border-radius:8px; background:#F1EFFA; display:flex;align-items:center;justify-content:center; font-family:'PT Mono';font-size:14px;font-weight:700;color:var(--ink); border:2px solid transparent; }
+  .key.wide{width:150px;}
+  .key.active{ background:var(--sun); border-color:#E0A800; transform:translateY(2px); }
+
+  /* ECO ENTRY */
+  .eco-entry{ display:flex;align-items:center;gap:14px; background:linear-gradient(120deg,var(--eco-light),#fff); border:none;border-radius:20px; padding:14px 18px;margin-bottom:14px; box-shadow:var(--cloud-shadow); cursor:pointer;width:100%;text-align:left; }
+  .eco-entry:hover{transform:translateY(-2px);}
+  .eco-entry .eco-thumb{width:52px;height:52px;flex:none;}
+  .eco-entry .eco-copy .t1{font-family:'Unbounded';font-size:15px;color:var(--eco-dark);}
+  .eco-entry .eco-copy .t2{font-size:13px;opacity:.7;margin-top:2px;}
+  .eco-entry .arrow{margin-left:auto;font-size:20px;color:var(--eco-dark);}
+
+  /* ECO MAP */
+  #screen-eco-map{gap:16px;}
+  .eco-header{display:flex;align-items:center;justify-content:space-between;gap:10px;}
+  .eco-title{font-family:'Unbounded';font-size:20px;color:var(--eco-dark);}
+  .badge-shelf{ display:flex;gap:8px;background:var(--cloud);border-radius:16px;padding:10px 14px; box-shadow:var(--cloud-shadow);flex-wrap:wrap; }
+  .badge-shelf .slot{ width:38px;height:38px;border-radius:50%;background:#F1EFFA; display:flex;align-items:center;justify-content:center;font-size:18px; }
+  .badge-shelf .slot.earned{background:var(--eco-light);}
+  .path-grid{ display:grid;grid-template-columns:repeat(2,1fr);gap:14px; }
+  .path-card{ background:var(--cloud);border:none;border-radius:22px;padding:20px 16px; box-shadow:var(--cloud-shadow);cursor:pointer;text-align:left; display:flex;flex-direction:column;gap:8px; }
+  .path-card:hover{transform:translateY(-2px);}
+  .path-card .p-badge{font-size:30px;}
+  .path-card .p-title{font-family:'Unbounded';font-size:14px;line-height:1.3;}
+  .path-card .p-sub{font-size:12px;opacity:.65;}
+  .path-card .p-done{font-size:12px;color:var(--eco-dark);font-weight:700;}
+
+  /* ECO GAME & ANIMATIONS */
+  #screen-eco-game{gap:14px;}
+  .eco-scene{
+    position:relative; background:linear-gradient(180deg,#DDF4FF 0%, #EAFBEF 70%, var(--eco-light) 100%);
+    border-radius:26px;box-shadow:var(--cloud-shadow); padding:28px 20px 40px;overflow:hidden;
+    min-height:340px; display:flex;flex-direction:column;justify-content:flex-end;gap:26px;
+  }
+  .coin-counter{ position:absolute;top:16px;right:16px; background:var(--cloud);border-radius:14px;padding:6px 12px; font-family:'Unbounded';font-size:14px;color:var(--eco-dark); box-shadow:var(--cloud-shadow);z-index:5; }
+  .target-eco{ align-self:center; background:var(--cloud);border-radius:20px; padding:16px 26px;box-shadow:var(--cloud-shadow); font-family:'PT Mono';font-size:clamp(28px,7vw,44px); letter-spacing:2px;z-index:5;position:relative; }
+  .track-wrap{position:relative;z-index:5;}
+  .eco-track{ display:flex;justify-content:space-between;align-items:flex-end; position:relative; }
+  .pad{ width:34px;height:34px;border-radius:50%; background:#fff;border:3px solid var(--eco-light); display:flex;align-items:center;justify-content:center; font-size:12px;font-weight:700;color:var(--eco-dark); flex:none; }
+  .pad.done{background:var(--eco-dark);border-color:var(--eco-dark);color:#fff;}
+  .pad.current{background:var(--sun);border-color:#E0A800;}
+  
+  .ecobot-rider{ position:absolute; bottom:26px; transform:translate(-50%,0); transition:left .45s cubic-bezier(.34,1.56,.64,1); z-index:6; }
+  
+  /* ПРЫЖОК ПРИ ВЕРНОМ ВВОДЕ */
+  .ecobot-rider.hop{animation:hopjump .45s ease;}
+  @keyframes hopjump{
+    0%{transform:translate(-50%,0) scale(1);}
+    35%{transform:translate(-50%,-38px) scale(1.05) rotate(-4deg);}
+    60%{transform:translate(-50%,-38px) scale(1.05) rotate(4deg);}
+    100%{transform:translate(-50%,0) scale(1);}
+  }
+  
+  /* КУВЫРОК / ОШИБКА */
+  .ecobot-rider.trip{animation:tripfall .5s ease;}
+  @keyframes tripfall{
+    0%{transform:translate(-50%,0) rotate(0deg);}
+    30%{transform:translate(-60%,10px) rotate(-25deg);}
+    60%{transform:translate(-45%,14px) rotate(15deg);}
+    100%{transform:translate(-50%,0) rotate(0deg);}
+  }
+
+  .praise-toast{ position:absolute; left:50%; font-family:'Unbounded';font-size:15px;color:var(--eco-dark); background:#fff;padding:4px 12px;border-radius:12px; box-shadow:var(--cloud-shadow); transform:translate(-50%,0); opacity:0;pointer-events:none; z-index:7; }
+  .praise-toast.show{animation:floatup 1s ease forwards;}
+  @keyframes floatup{ 0%{opacity:0;transform:translate(-50%,10px);} 20%{opacity:1;transform:translate(-50%,-10px);} 100%{opacity:0;transform:translate(-50%,-46px);} }
+
+  /* BANNER HOLDING */
+  .holding-banner{
+    margin-top:16px; background:linear-gradient(135deg, #8C54FF 0%, #2FAE76 100%);
+    border-radius:20px; padding:16px; color:#fff; display:flex; align-items:center; gap:14px;
+    box-shadow:0 8px 0 rgba(43,34,80,0.15);
+  }
+  .holding-banner svg{ width:52px; height:52px; flex:none; }
+  .holding-banner h4{ margin:0 0 4px; font-family:'Unbounded'; font-size:14px; }
+  .holding-banner p{ margin:0; font-size:12px; opacity:.95; line-height:1.4; }
+
+  /* MODAL PAYMENT */
+  .modal-bg{ position:fixed;inset:0;background:rgba(43,34,80,.6); display:none;align-items:center;justify-content:center;z-index:100; padding:16px; }
+  .modal-bg.active{display:flex;}
+  .modal-card{ background:#fff; border-radius:24px; padding:28px; max-width:440px; text-align:center; box-shadow:0 12px 30px rgba(0,0,0,0.25); }
+  .modal-card h3{ font-family:'Unbounded'; margin:0 0 12px; color:var(--ink); }
+  .warning-box{ background:#FFF3CD; border:2px dashed #FFEBAA; border-radius:14px; padding:12px; font-size:12px; text-align:left; color:#856404; margin:14px 0; line-height:1.4; }
+  .pay-btn{ background:var(--leaf); color:#fff; border:none; border-radius:14px; padding:14px 24px; font-family:'Unbounded'; font-size:14px; cursor:pointer; box-shadow:0 6px 0 var(--eco-dark); width:100%; }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <div class="topbar">
+    <div class="brand">
+      <div class="brand-badge">⌨️</div>
+      <div class="brand-text">
+        <div class="t1">Игровой тренажёр</div>
+        <div class="t2">Печатаю как секретарь</div>
+      </div>
+    </div>
+    <div class="layout-hint">Переключи раскладку на <b>русскую</b> (Alt+Shift или Win+Пробел).</div>
+  </div>
+
+  <!-- MAP -->
+  <div class="screen active" id="screen-map">
+    <div class="map-intro">
+      <h1>Дорога к десяти пальцам</h1>
+      <p>Пройди все станции по порядку — от домашнего ряда до высокой скорости печати.</p>
+    </div>
+    
+    <button class="eco-entry" id="eco-entry-btn">
+      <div class="eco-thumb" id="eco-entry-thumb"></div>
+      <div class="eco-copy">
+        <div class="t1">Тропинка Экобота (Бесплатно)</div>
+        <div class="t2">Весёлая игра для самых маленьких — прыжки по тропинке</div>
+      </div>
+      <div class="arrow">→</div>
+    </button>
+
+    <div class="roadwrap" id="roadwrap">
+      <svg id="road-svg" viewBox="0 0 100 100" preserveAspectRatio="none"></svg>
+      <div id="nodes-layer"></div>
+      <div class="mascot-spot" id="mascot-spot"></div>
+    </div>
+
+    <!-- ХОЛДИНГ -->
+    <div class="holding-banner">
+      <svg viewBox="0 0 100 100" width="52" height="52">
+        <rect x="22" y="40" width="56" height="44" rx="16" fill="#5FD79A"/>
+        <rect x="30" y="14" width="40" height="32" rx="14" fill="#BFF1DA"/>
+        <circle cx="42" cy="30" r="5" fill="#2B2250"/>
+        <circle cx="58" cy="30" r="5" fill="#2B2250"/>
+        <path d="M 42 38 Q 50 43 58 38" stroke="#2B2250" stroke-width="3" fill="none"/>
+        <path d="M50 14 C 44 4, 40 2, 38 8 C 46 6, 48 10, 50 14" fill="#2FAE76"/>
+      </svg>
+      <div>
+        <h4>Вселенная Living Universe AI растёт!</h4>
+        <p>Скоро здесь откроется общая площадка полезных игр, примочек и AI-друзей для всех гостей холдинга.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- GAME -->
+  <div class="screen" id="screen-game">
+    <div class="game-top">
+      <button class="back-btn" id="back-btn">← Карта</button>
+      <div class="level-title" id="game-title">Уровень</div>
+      <div class="stats">
+        <div class="stat-pill">Скорость<span class="v" id="stat-speed">0</span></div>
+        <div class="stat-pill">Точность<span class="v" id="stat-acc">100%</span></div>
+        <div class="stat-pill">Серия<span class="v" id="stat-combo">0</span></div>
+      </div>
+    </div>
+    <div class="stage">
+      <div class="mascot-box" id="mascot-game"></div>
+      <div class="textwrap">
+        <div class="target-text" id="target-text"></div>
+      </div>
+    </div>
+    <div class="kbd" id="kbd"></div>
+  </div>
+
+  <!-- ECOBOT: PATH SELECT -->
+  <div class="screen" id="screen-eco-map">
+    <div class="eco-header">
+      <button class="back-btn" id="eco-back-to-map">← Карта</button>
+      <div class="eco-title">Тропинка Экобота</div>
+      <div style="width:88px;"></div>
+    </div>
+    <div class="badge-shelf" id="badge-shelf"></div>
+    <div class="path-grid" id="path-grid"></div>
+  </div>
+
+  <!-- ECOBOT: GAME -->
+  <div class="screen" id="screen-eco-game">
+    <div class="eco-header">
+      <button class="back-btn" id="eco-back-to-paths">← Тропинки</button>
+      <div class="eco-title" id="eco-game-title">Тропинка</div>
+      <button class="back-btn" id="voice-toggle-btn">🔊 Голос</button>
+    </div>
+    <div class="eco-scene" id="eco-scene">
+      <div class="coin-counter" id="eco-coins">🌿 0</div>
+      <div class="target-eco" id="target-eco"></div>
+      <div class="track-wrap">
+        <div class="praise-toast" id="praise-toast"></div>
+        <div class="ecobot-rider" id="ecobot-rider"></div>
+        <div class="eco-track" id="eco-track"></div>
+      </div>
+    </div>
+    <div class="encourage-line">👉 Нажми на клавиатуре ту же букву — Экобот прыгнет вперёд. При ошибке ботик спотыкается и возвращается назад 🌱</div>
+    <div class="kbd" id="kbd-eco"></div>
+  </div>
+
+</div>
+
+<!-- MODAL PAYMENT -->
+<div class="modal-bg" id="modal-pay">
+  <div class="modal-card">
+    <h3>Доступ к полной версии</h3>
+    <p style="font-size:14px; margin:10px 0;">«Тропинка Экобота» доступна бесплатно! Для открытия всех 8 станций тренажера требуется разовая оплата.</p>
+    
+    <div class="warning-box">
+      <b>⚠️ ВАЖНО ДЛЯ РОДИТЕЛЕЙ И ДЕТЕЙ (152-ФЗ):</b><br>
+      Доступ <b>300 ₽ оплачивается 1 раз на всю жизнь</b>[cite: 57]. Запишите ваш 6-значный PIN-код! Мы не храним личные данные (e-mail, телефоны) ради безопасности детей. При потере кода доступ восстановить нельзя — придётся покупать заново.
+    </div>
+
+    <button class="pay-btn" onclick="alert('Переход к оплате 300 ₽...')">Оплатить 300 ₽ навсегда</button>
+    <button style="background:none; border:none; margin-top:12px; cursor:pointer; opacity:.6; font-size:13px;" onclick="document.getElementById('modal-pay').classList.remove('active')">Закрыть</button>
+  </div>
+</div>
+
+<script>
+let hasFullAccess = false; 
+
+/* ВЕКТОРНЫЙ 3D-ЭКОБОТИК (ВСТРОЕН В КОД) */
+function ecobotSVG(size){
+  return `<svg viewBox="0 0 100 100" width="${size}" height="${size}" id="ecobot-svg">
+    <ellipse cx="50" cy="92" rx="20" ry="5" fill="rgba(43,34,80,0.15)"/>
+    <rect x="22" y="40" width="56" height="44" rx="16" fill="#2FAE76"/>
+    <rect x="32" y="48" width="36" height="22" rx="6" fill="#BFF1DA"/>
+    <rect x="30" y="14" width="40" height="32" rx="14" fill="#5FD79A"/>
+    <path d="M50 14 C 44 4, 40 2, 38 8 C 46 6, 48 10, 50 14" fill="#2FAE76"/>
+    <circle cx="42" cy="30" r="5" fill="#2B2250"/>
+    <circle cx="58" cy="30" r="5" fill="#2B2250"/>
+    <path id="emouth" d="M 42 38 Q 50 43 58 38" stroke="#2B2250" stroke-width="3" fill="none" stroke-linecap="round"/>
+    <rect x="8" y="52" width="12" height="10" rx="4" fill="#5FD79A"/>
+    <rect x="80" y="52" width="12" height="10" rx="4" fill="#5FD79A"/>
+    <rect x="30" y="84" width="14" height="10" rx="4" fill="#1F8F60"/>
+    <rect x="56" y="84" width="14" height="10" rx="4" fill="#1F8F60"/>
+  </svg>`;
+}
+
+/* AUDIO & VOICE */
+let voiceOn = true;
+function speak(text){
+  if(!voiceOn || !('speechSynthesis' in window)) return;
+  try{
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'ru-RU'; u.rate = 0.85; u.pitch = 1.05;
+    speechSynthesis.speak(u);
+  }catch(e){}
+}
+
+const ECO_PATHS = [
+  {id:1, title:'Тропинка гласных', sub:'а о у ы и э', badge:'🍃', pool:['а','о','у','ы','и','э'], segments:8},
+  {id:2, title:'Тропинка домашних букв', sub:'ф ы в а о л д ж', badge:'🏡', pool:['ф','ы','в','а','о','л','д','ж'], segments:8},
+  {id:3, title:'Тропинка слогов', sub:'ма па ла ка са', badge:'🎵', pool:['ма','па','ла','ка','са','на','до','ту','ки','ро'], segments:8},
+  {id:4, title:'Тропинка слов', sub:'кот дом сом лук', badge:'📚', pool:['кот','дом','сом','лук','сыр','мак','кит','нос'], segments:8},
+];
+const PRAISES = ['Молодец!','Вот так!','Красота!','Супер!','Отлично!','Ура!'];
+
+let eco = null;
+let progress = {unlocked:1, stars:{}, ecoBadges:{}};
+
+function renderEcoMap(){
+  const shelf = document.getElementById('badge-shelf');
+  shelf.innerHTML = ECO_PATHS.map(p=>`<div class="slot">${p.badge}</div>`).join('');
+  const grid = document.getElementById('path-grid'); grid.innerHTML = '';
+  ECO_PATHS.forEach(p=>{
+    const card = document.createElement('button');
+    card.className = 'path-card';
+    card.innerHTML = `<div class="p-badge">${p.badge}</div><div class="p-title">${p.title}</div><div class="p-sub">${p.sub}</div>`;
+    card.onclick = () => startEcoPath(p.id);
+    grid.appendChild(card);
+  });
+}
+
+function startEcoPath(id){
+  const path = ECO_PATHS.find(p=>p.id===id);
+  eco = { path, targets: path.pool, segIndex: 0, charIndex: 0, coins: 0 };
+  document.getElementById('eco-game-title').textContent = path.title;
+  document.getElementById('ecobot-rider').innerHTML = ecobotSVG(64);
+  showScreen('eco-game');
+  renderKeyboard('kbd-eco');
+  renderEcoTrack();
+  updateEcoTarget();
+  positionEcobot(false);
+  speak(eco.targets[0]);
+}
+
+function renderEcoTrack(){
+  const track = document.getElementById('eco-track'); track.innerHTML = '';
+  for(let i=0;i<eco.path.segments;i++){
+    const pad = document.createElement('div');
+    pad.className = 'pad' + (i < eco.segIndex ? ' done' : (i===eco.segIndex ? ' current' : ''));
+    pad.textContent = i+1; track.appendChild(pad);
+  }
+}
+
+function updateEcoTarget(){
+  const el = document.getElementById('target-eco');
+  const word = eco.targets[eco.segIndex];
+  if(!word) return;
+  el.innerHTML = word.split('').map((ch,i)=>{
+    let cls = 'ch' + (i < eco.charIndex ? ' correct' : (i === eco.charIndex ? ' current' : ''));
+    return `<span class="${cls}">${ch}</span>`;
+  }).join('');
+}
+
+function positionEcobot(animateHop){
+  const pads = document.querySelectorAll('#eco-track .pad');
+  const rider = document.getElementById('ecobot-rider');
+  const pad = pads[Math.min(eco.segIndex, pads.length-1)];
+  if(pad){ rider.style.left = (pad.offsetLeft + pad.offsetWidth/2) + 'px'; }
+  rider.classList.remove('hop','trip');
+  if(animateHop){ void rider.offsetWidth; rider.classList.add('hop'); }
+}
+
+function showPraise(text){
+  const toast = document.getElementById('praise-toast');
+  toast.style.left = document.getElementById('ecobot-rider').style.left || '50%';
+  toast.textContent = text; toast.classList.remove('show');
+  void toast.offsetWidth; toast.classList.add('show');
+}
+
+/* МЕХАНИКА ОШИБКИ И ВОЗВРАТА */
+async function handleEcoKey(e){
+  if(!eco) return;
+  let key = e.key.toLowerCase();
+  if(key.length !== 1) return;
+  const word = eco.targets[eco.segIndex];
+  const target = word[eco.charIndex];
+
+  if(key === target){
+    eco.charIndex++;
+    if(eco.charIndex >= word.length){
+      eco.segIndex++; eco.coins++; eco.charIndex = 0;
+      document.getElementById('eco-coins').textContent = '🌿 ' + eco.coins;
+      renderEcoTrack();
+      showPraise(PRAISES[Math.floor(Math.random()*PRAISES.length)]);
+      if(eco.segIndex >= eco.path.segments){ showScreen('eco-map'); return; }
+      positionEcobot(true);
+      speak(eco.targets[eco.segIndex]);
+    }
+    updateEcoTarget();
+  } else {
+    // ОШИБКА: Ботик спотыкается, кувыркается и возвращается назад
+    eco.charIndex = 0; // Сброс к началу слова/буквы
+    const riderEl = document.getElementById('ecobot-rider');
+    riderEl.classList.remove('hop');
+    void riderEl.offsetWidth;
+    riderEl.classList.add('trip'); // Запуск анимации кувырка
+    showPraise('Ой! Ещё разок 🌱');
+    speak('Ой! ' + word);
+    updateEcoTarget();
+  }
+}
+
+/* LEVELS & MAP */
+const LEVELS = [{id:1, title:'Домашний ряд'}, {id:2, title:'Верхний ряд'}, {id:3, title:'Нижний ряд'}];
+function renderMap(){
+  const layer = document.getElementById('nodes-layer'); layer.innerHTML = '';
+  LEVELS.forEach((lvl, i)=>{
+    const btn = document.createElement('button');
+    btn.className = 'node ' + (i===0||hasFullAccess ? 'unlocked':'locked');
+    btn.style.left = (20 + i*30)+'%'; btn.style.top = '50%';
+    btn.innerHTML = (i===0||hasFullAccess) ? (i+1) : '🔒';
+    btn.onclick = () => {
+      if(i===0||hasFullAccess) alert('Запуск станции ' + lvl.title);
+      else document.getElementById('modal-pay').classList.add('active');
+    };
+    layer.appendChild(btn);
+  });
+  document.getElementById('mascot-spot').innerHTML = ecobotSVG(56);
+}
+
+/* KEYBOARD */
+const KB_ROWS = [['й','ц','у','к','е','н','г','ш','щ','з','х','ъ'],['ф','ы','в','а','п','р','о','л','д','ж','э'],['я','ч','с','м','и','т','ь','б','ю']];
+function renderKeyboard(id){
+  const kbd = document.getElementById(id||'kbd'); kbd.innerHTML = '';
+  KB_ROWS.forEach(row=>{
+    const r = document.createElement('div'); r.className = 'kbd-row';
+    row.forEach(ch=>{ const k = document.createElement('div'); k.className = 'key'; k.textContent = ch.toUpperCase(); r.appendChild(k); });
+    kbd.appendChild(r);
+  });
+}
+
+function showScreen(name){
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  document.getElementById('screen-'+name).classList.add('active');
+  if(name==='map') renderMap();
+  if(name==='eco-map') renderEcoMap();
+}
+
+document.getElementById('eco-entry-btn').onclick = () => showScreen('eco-map');
+document.getElementById('eco-back-to-map').onclick = () => showScreen('map');
+document.getElementById('eco-back-to-paths').onclick = () => showScreen('eco-map');
+
+window.addEventListener('keydown', (e)=>{
+  if(document.getElementById('screen-eco-game').classList.contains('active')) handleEcoKey(e);
+});
+
+renderMap();
+document.getElementById('eco-entry-thumb').innerHTML = ecobotSVG(52);
+</script>
+</body>
+</html>
