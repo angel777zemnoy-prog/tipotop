@@ -1,0 +1,58 @@
+name: Deploy production site via FTP
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-ftp-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Upload root HTML files to production
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Prepare deployment files
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p deploy
+          find . -maxdepth 1 -type f -name '*.html' -print0 |
+            while IFS= read -r -d '' file; do
+              cp -- "$file" "deploy/$(basename "$file")"
+            done
+
+          count=$(find deploy -maxdepth 1 -type f -name '*.html' | wc -l | tr -d ' ')
+          test "$count" -gt 0
+          echo "Prepared $count HTML file(s) for deployment."
+
+      - name: Upload HTML files over FTP without deletion
+        env:
+          FTP_HOST: ftp.tipotop.ru
+          FTP_PORT: "21"
+          FTP_USERNAME: tipotopadm@s1143822
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FTP_ROOT: /public_html
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$FTP_PASSWORD"
+
+          for file in deploy/*.html; do
+            filename=$(basename "$file")
+            curl --fail --show-error --silent --ftp-create-dirs \
+              --user "${FTP_USERNAME}:${FTP_PASSWORD}" \
+              --upload-file "$file" \
+              "ftp://${FTP_HOST}:${FTP_PORT}${FTP_ROOT}/${filename}"
+            echo "Uploaded ${filename}"
+          done
