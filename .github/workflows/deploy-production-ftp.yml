@@ -36,6 +36,15 @@ jobs:
           test "$count" -gt 0
           echo "Prepared $count HTML file(s) for deployment."
 
+      - name: Block account UI until secure backend release
+        shell: bash
+        run: |
+          set -euo pipefail
+          if test -f php/api.php || grep -l -E 'id="account-gate"|account-register-btn|php/api\.php' deploy/*.html >/dev/null; then
+            echo 'Account UI requires a separately approved secure PHP API release.' >&2
+            exit 1
+          fi
+
       - name: Upload HTML files over FTP without deletion
         env:
           FTP_HOST: ftp.tipotop.ru
