@@ -21,6 +21,8 @@ required = (
     'php/api.php',
     'php/bootstrap.php',
     'shared/php/config.local.php',
+    'test "$DEPLOY_PATH" = \'/var/www/tipotop.ru\'',
+    'test -f "\\$release/index.html"',
     'workflow_dispatch',
     'branches:',
     '- main',
