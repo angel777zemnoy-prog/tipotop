@@ -68,9 +68,20 @@ jobs:
           test -n "$SSH_HOST"
           test -n "$SSH_USER"
           test -n "$DEPLOY_PATH"
+          test "$DEPLOY_PATH" = '/var/www/tipotop.ru' || {
+            echo "TIPOTOP_DEPLOY_PATH is not the approved production path." >&2
+            exit 1
+          }
           ssh -i "$HOME/.ssh/id_ed25519" -o BatchMode=yes -o StrictHostKeyChecking=yes \
-            "${SSH_USER}@${SSH_HOST}" DEPLOY_PATH="$DEPLOY_PATH" \
-            'test -d "$DEPLOY_PATH/releases" && test -d "$DEPLOY_PATH/shared/php"'
+            "${SSH_USER}@${SSH_HOST}" \
+            'test -d /var/www/tipotop.ru/releases || {
+               echo "Production releases directory is missing or inaccessible." >&2
+               exit 1
+             }
+             test -d /var/www/tipotop.ru/shared/php || {
+               echo "Production shared PHP directory is missing or inaccessible." >&2
+               exit 1
+             }'
 
       - name: Upload immutable release
         env:
@@ -80,9 +91,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          test "$DEPLOY_PATH" = '/var/www/tipotop.ru' || {
+            echo "TIPOTOP_DEPLOY_PATH is not the approved production path." >&2
+            exit 1
+          }
           rsync -a --delete --chmod=Du=rwx,Dg=rx,Do=,Fu=rw,Fg=r,Fo= \
             -e "ssh -i $HOME/.ssh/id_ed25519 -o BatchMode=yes -o StrictHostKeyChecking=yes" \
-            release/ "${SSH_USER}@${SSH_HOST}:${DEPLOY_PATH}/releases/${GITHUB_SHA}/"
+            release/ "${SSH_USER}@${SSH_HOST}:/var/www/tipotop.ru/releases/${GITHUB_SHA}/"
 
       - name: Activate verified release
         env:
@@ -92,14 +107,17 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          test "$DEPLOY_PATH" = '/var/www/tipotop.ru' || {
+            echo "TIPOTOP_DEPLOY_PATH is not the approved production path." >&2
+            exit 1
+          }
           ssh -i "$HOME/.ssh/id_ed25519" -o BatchMode=yes -o StrictHostKeyChecking=yes \
-            "${SSH_USER}@${SSH_HOST}" DEPLOY_PATH="$DEPLOY_PATH" RELEASE_SHA="$GITHUB_SHA" \
-            'set -eu
-             release="$DEPLOY_PATH/releases/$RELEASE_SHA"
-             test -f "$release/index.html"
-             test -f "$release/php/api.php"
-             test -f "$release/php/bootstrap.php"
-             test -f "$DEPLOY_PATH/shared/php/config.local.php"
-             ln -sfn "$DEPLOY_PATH/shared/php/config.local.php" "$release/php/config.local.php"
-             ln -sfn "releases/$RELEASE_SHA" "$DEPLOY_PATH/current.new"
-             mv -Tf "$DEPLOY_PATH/current.new" "$DEPLOY_PATH/current"'
+            "${SSH_USER}@${SSH_HOST}" "set -eu
+             release=/var/www/tipotop.ru/releases/${GITHUB_SHA}
+             test -f "\$release/index.html"
+             test -f "\$release/php/api.php"
+             test -f "\$release/php/bootstrap.php"
+             test -f /var/www/tipotop.ru/shared/php/config.local.php
+             ln -sfn /var/www/tipotop.ru/shared/php/config.local.php "\$release/php/config.local.php"
+             ln -sfn releases/${GITHUB_SHA} /var/www/tipotop.ru/current.new
+             mv -Tf /var/www/tipotop.ru/current.new /var/www/tipotop.ru/current"
