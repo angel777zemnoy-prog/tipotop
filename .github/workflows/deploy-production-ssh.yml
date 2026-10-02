@@ -1,0 +1,105 @@
+name: Deploy Tipotop production via SSH
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tipotop-production-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Release PHP application to production
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Build release artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf release
+          mkdir -p release/php
+
+          find . -maxdepth 1 -type f -name '*.html' -print0 |
+            while IFS= read -r -d '' file; do
+              install -m 0644 "$file" "release/$(basename "$file")"
+            done
+
+          install -m 0644 php/api.php release/php/api.php
+          install -m 0644 php/bootstrap.php release/php/bootstrap.php
+
+          test -f release/index.html
+          test -f release/php/api.php
+          test -f release/php/bootstrap.php
+          echo "Prepared release ${GITHUB_SHA}."
+
+      - name: Configure verified SSH access
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.TIPOTOP_SSH_PRIVATE_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$SSH_PRIVATE_KEY"
+          install -d -m 0700 "$HOME/.ssh"
+          printf '%s\n' "$SSH_PRIVATE_KEY" > "$HOME/.ssh/id_ed25519"
+          chmod 0600 "$HOME/.ssh/id_ed25519"
+          cat > "$HOME/.ssh/known_hosts" <<'EOF'
+          186.246.50.81 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHS9QYIggKOV/7Wz8fAniF4B4Lhbwc27wCaLcDX+tukm
+          EOF
+          chmod 0600 "$HOME/.ssh/known_hosts"
+
+      - name: Verify production release paths
+        env:
+          SSH_HOST: ${{ secrets.TIPOTOP_SSH_HOST }}
+          SSH_USER: ${{ secrets.TIPOTOP_SSH_USER }}
+          DEPLOY_PATH: ${{ secrets.TIPOTOP_DEPLOY_PATH }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$SSH_HOST"
+          test -n "$SSH_USER"
+          test -n "$DEPLOY_PATH"
+          ssh -i "$HOME/.ssh/id_ed25519" -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            "${SSH_USER}@${SSH_HOST}" DEPLOY_PATH="$DEPLOY_PATH" \
+            'test -d "$DEPLOY_PATH/releases" && test -d "$DEPLOY_PATH/shared/php"'
+
+      - name: Upload immutable release
+        env:
+          SSH_HOST: ${{ secrets.TIPOTOP_SSH_HOST }}
+          SSH_USER: ${{ secrets.TIPOTOP_SSH_USER }}
+          DEPLOY_PATH: ${{ secrets.TIPOTOP_DEPLOY_PATH }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          rsync -a --delete --chmod=Du=rwx,Dg=rx,Do=,Fu=rw,Fg=r,Fo= \
+            -e "ssh -i $HOME/.ssh/id_ed25519 -o BatchMode=yes -o StrictHostKeyChecking=yes" \
+            release/ "${SSH_USER}@${SSH_HOST}:${DEPLOY_PATH}/releases/${GITHUB_SHA}/"
+
+      - name: Activate verified release
+        env:
+          SSH_HOST: ${{ secrets.TIPOTOP_SSH_HOST }}
+          SSH_USER: ${{ secrets.TIPOTOP_SSH_USER }}
+          DEPLOY_PATH: ${{ secrets.TIPOTOP_DEPLOY_PATH }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          ssh -i "$HOME/.ssh/id_ed25519" -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            "${SSH_USER}@${SSH_HOST}" DEPLOY_PATH="$DEPLOY_PATH" RELEASE_SHA="$GITHUB_SHA" \
+            'set -eu
+             release="$DEPLOY_PATH/releases/$RELEASE_SHA"
+             test -f "$release/index.html"
+             test -f "$release/php/api.php"
+             test -f "$release/php/bootstrap.php"
+             test -f "$DEPLOY_PATH/shared/php/config.local.php"
+             ln -sfn "$DEPLOY_PATH/shared/php/config.local.php" "$release/php/config.local.php"
+             ln -sfn "releases/$RELEASE_SHA" "$DEPLOY_PATH/current.new"
+             mv -Tf "$DEPLOY_PATH/current.new" "$DEPLOY_PATH/current"'
