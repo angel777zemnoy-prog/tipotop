@@ -81,6 +81,10 @@ jobs:
              test -d /var/www/tipotop.ru/shared/php || {
                echo "Production shared PHP directory is missing or inaccessible." >&2
                exit 1
+             }
+             id -nG | grep -Eq "(^| )www-data( |$)" || {
+               echo "SSH deployment user must belong to www-data." >&2
+               exit 1
              }'
 
       - name: Upload immutable release
@@ -95,7 +99,7 @@ jobs:
             echo "TIPOTOP_DEPLOY_PATH is not the approved production path." >&2
             exit 1
           }
-          rsync -a --delete --chmod=Du=rwx,Dg=rx,Do=,Fu=rw,Fg=r,Fo= \
+          rsync -a --delete --chown=:www-data --chmod=Du=rwx,Dg=rx,Do=,Fu=rw,Fg=r,Fo= \
             -e "ssh -i $HOME/.ssh/id_ed25519 -o BatchMode=yes -o StrictHostKeyChecking=yes" \
             release/ "${SSH_USER}@${SSH_HOST}:/var/www/tipotop.ru/releases/${GITHUB_SHA}/"
 
