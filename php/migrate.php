@@ -1,0 +1,34 @@
+<?php
+/* Run from the command line: php php/migrate.php */
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    header('Content-Type: text/plain; charset=utf-8');
+    exit("Forbidden\n");
+}
+
+require __DIR__ . '/bootstrap.php';
+
+try {
+    $db = database();
+    $db->exec(
+        "CREATE TABLE IF NOT EXISTS users (
+            uuid CHAR(36) CHARACTER SET ascii COLLATE ascii_general_ci PRIMARY KEY,
+            login VARCHAR(10) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL UNIQUE,
+            password_hash VARCHAR(255) NOT NULL,
+            status VARCHAR(32) NOT NULL DEFAULT 'active',
+            created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+            updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6)
+        )"
+    );
+    $db->exec(
+        "CREATE TABLE IF NOT EXISTS login_rate_limits (
+            attempt_key CHAR(64) PRIMARY KEY,
+            attempts SMALLINT UNSIGNED NOT NULL,
+            window_started_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6)
+        )"
+    );
+    echo "Database migration completed.\n";
+} catch (Throwable $error) {
+    fwrite(STDERR, "Migration failed: " . $error->getMessage() . "\n");
+    exit(1);
+}
