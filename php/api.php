@@ -31,7 +31,7 @@ function enforce_same_origin()
 
 function normalized_progress_map($value, $maxKey, $maxValue)
 {
-    if (!is_array($value) || array_is_list($value)) {
+    if (!is_array($value) || (array_is_list($value) && $value !== array())) {
         return null;
     }
 
@@ -48,7 +48,7 @@ function normalized_progress_map($value, $maxKey, $maxValue)
 
 function normalized_progress($value)
 {
-    if (!is_array($value) || array_is_list($value)) {
+    if (!is_array($value) || (array_is_list($value) && $value !== array())) {
         return null;
     }
 
@@ -76,7 +76,7 @@ function normalized_progress($value)
         }
     }
     if (isset($value['ecoBadges'])) {
-        if (!is_array($value['ecoBadges']) || array_is_list($value['ecoBadges'])) {
+        if (!is_array($value['ecoBadges']) || (array_is_list($value['ecoBadges']) && $value['ecoBadges'] !== array())) {
             return null;
         }
         foreach ($value['ecoBadges'] as $key => $item) {

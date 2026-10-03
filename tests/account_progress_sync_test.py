@@ -17,6 +17,7 @@ checks = {
     'browser loads progress from the API': "progress_load: 'php/api.php?action=progress_load'" in html,
     'browser saves progress through the API': "progress_save: 'php/api.php?action=progress_save'" in html,
     'API protects cookie-authenticated writes from cross-site requests': 'function enforce_same_origin()' in api and 'enforce_same_origin();' in api,
+    'API accepts empty progress maps': '$value !== array()' in api,
     'migration tracks progress generation': 'generation BIGINT UNSIGNED NOT NULL DEFAULT 0' in migration,
     'API serializes first writes with account row lock': 'SELECT uuid FROM users WHERE uuid = :uuid FOR UPDATE' in api,
     'API has account-wide reset action': "action === 'progress_reset'" in api,
