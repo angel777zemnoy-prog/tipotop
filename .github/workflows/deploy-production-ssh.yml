@@ -36,10 +36,12 @@ jobs:
 
           install -m 0644 php/api.php release/php/api.php
           install -m 0644 php/bootstrap.php release/php/bootstrap.php
+          install -m 0644 php/migrate.php release/php/migrate.php
 
           test -f release/index.html
           test -f release/php/api.php
           test -f release/php/bootstrap.php
+          test -f release/php/migrate.php
           echo "Prepared release ${GITHUB_SHA}."
 
       - name: Configure verified SSH access
@@ -85,7 +87,9 @@ jobs:
              id -nG | grep -Eq "(^| )www-data( |$)" || {
                echo "SSH deployment user must belong to www-data." >&2
                exit 1
-             }'
+             }
+             chgrp www-data /var/www/tipotop.ru /var/www/tipotop.ru/releases
+             chmod 0750 /var/www/tipotop.ru /var/www/tipotop.ru/releases'
 
       - name: Upload immutable release
         env:
@@ -121,7 +125,12 @@ jobs:
              test -f "\$release/index.html"
              test -f "\$release/php/api.php"
              test -f "\$release/php/bootstrap.php"
+             test -f "\$release/php/migrate.php"
+             chgrp -R www-data "\$release"
+             find "\$release" -type d -exec chmod 0750 {} +
+             find "\$release" -type f -exec chmod 0640 {} +
              test -f /var/www/tipotop.ru/shared/php/config.local.php
              ln -sfn /var/www/tipotop.ru/shared/php/config.local.php "\$release/php/config.local.php"
+             php "\$release/php/migrate.php"
              ln -sfn releases/${GITHUB_SHA} /var/www/tipotop.ru/current.new
              mv -Tf /var/www/tipotop.ru/current.new /var/www/tipotop.ru/current"

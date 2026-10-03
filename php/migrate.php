@@ -27,6 +27,16 @@ try {
             window_started_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6)
         )"
     );
+    $tableCheck = $db->prepare(
+        'SELECT table_name FROM information_schema.tables
+         WHERE table_schema = DATABASE() AND table_name = :table_name LIMIT 1'
+    );
+    foreach (array('users', 'login_rate_limits') as $table) {
+        $tableCheck->execute(array(':table_name' => $table));
+        if ($tableCheck->fetchColumn() === false) {
+            throw new RuntimeException('Required table is missing after migration: ' . $table);
+        }
+    }
     echo "Database migration completed.\n";
 } catch (Throwable $error) {
     fwrite(STDERR, "Migration failed: " . $error->getMessage() . "\n");
