@@ -9,8 +9,9 @@ workflow = Path(__file__).resolve().parents[1].joinpath(
 
 required = (
     'install -m 0644 php/migrate.php release/php/migrate.php',
-    'sudo -n chgrp www-data /var/www/tipotop.ru /var/www/tipotop.ru/releases',
-    'sudo -n chmod 0750 /var/www/tipotop.ru /var/www/tipotop.ru/releases',
+    'getfacl -cp /var/www/tipotop.ru | grep -qx "group:www-data:r-x"',
+    'getfacl -cp /var/www/tipotop.ru/releases | grep -qx "group:www-data:r-x"',
+    'getfacl -cp /var/www/tipotop.ru/releases | grep -qx "default:group:www-data:r-x"',
     'chgrp -R www-data "\\$release"',
     'find "\\$release" -type d -exec chmod 0750 {} +',
     'find "\\$release" -type f -exec chmod 0640 {} +',

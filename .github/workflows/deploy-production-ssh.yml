@@ -88,8 +88,18 @@ jobs:
                echo "SSH deployment user must belong to www-data." >&2
                exit 1
              }
-             sudo -n chgrp www-data /var/www/tipotop.ru /var/www/tipotop.ru/releases
-             sudo -n chmod 0750 /var/www/tipotop.ru /var/www/tipotop.ru/releases'
+             getfacl -cp /var/www/tipotop.ru | grep -qx "group:www-data:r-x" || {
+               echo "Production site directory must grant www-data traverse access." >&2
+               exit 1
+             }
+             getfacl -cp /var/www/tipotop.ru/releases | grep -qx "group:www-data:r-x" || {
+               echo "Production releases directory must grant www-data traverse access." >&2
+               exit 1
+             }
+             getfacl -cp /var/www/tipotop.ru/releases | grep -qx "default:group:www-data:r-x" || {
+               echo "New releases must inherit www-data traverse access." >&2
+               exit 1
+             }'
 
       - name: Upload immutable release
         env:
