@@ -379,7 +379,10 @@ let authenticatedUser = null;
 const accountApiEndpoints = {
   register: 'php/api.php?action=register',
   login: 'php/api.php?action=login',
-  me: 'php/api.php?action=me'
+  me: 'php/api.php?action=me',
+  progress_load: 'php/api.php?action=progress_load',
+  progress_save: 'php/api.php?action=progress_save',
+  progress_reset: 'php/api.php?action=progress_reset'
 };
 
 function showAccountMessage(text, type){
@@ -388,12 +391,15 @@ function showAccountMessage(text, type){
   el.className = 'account-message' + (type ? ' ' + type : '');
 }
 
-function setAuthenticatedUser(user){
+async function setAuthenticatedUser(user){
   authenticatedUser = user;
   document.getElementById('account-gate').classList.add('hidden');
   const badge = document.getElementById('account-user');
   badge.textContent = 'Игрок: ' + user.login;
   badge.classList.add('visible');
+  await loadAccountProgress();
+  renderMap();
+  renderEcoMap();
 }
 
 async function accountRequest(action){
@@ -411,7 +417,7 @@ async function accountRequest(action){
     const result = await response.json();
     if(response.ok){
       document.getElementById('account-password').value = '';
-      setAuthenticatedUser(result);
+      await setAuthenticatedUser(result);
       return;
     }
     if(response.status === 409 && result.suggested_login){
@@ -434,7 +440,7 @@ async function restoreAccountSession(){
       body: '{}'
     });
     if(response.ok){
-      setAuthenticatedUser(await response.json());
+      await setAuthenticatedUser(await response.json());
     }
   }catch(e){}
 }
@@ -672,15 +678,143 @@ const PHRASES = ['тише едешь дальше будешь','ученье �
 const SPRINT_TEXT = 'компьютер верный друг он помогает учиться играть и узнавать новое чтобы печатать быстро тренируйся каждый день понемногу';
 
 /* ============ STORAGE ============ */
-let progress = {unlocked:1, stars:{}, best:{}, ecoBadges:{}};
-async function loadProgress(){
+function defaultProgress(){ return {unlocked:1, stars:{}, best:{}, ecoBadges:{}}; }
+let progress = defaultProgress();
+let progressRevision = 0;
+let progressGeneration = 0;
+let progressSaveQueue = Promise.resolve();
+function progressStorageKey(){ return authenticatedUser ? 'progress:' + authenticatedUser.uuid : 'progress'; }
+function pendingProgressPrefix(){ return authenticatedUser ? 'progress-pending:' + authenticatedUser.uuid + ':' : 'progress-pending:'; }
+function progressTabId(){
+  let id = sessionStorage.getItem('tipotop-progress-tab-id');
+  if(!id){ id = (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random()); sessionStorage.setItem('tipotop-progress-tab-id', id); }
+  return id;
+}
+function pendingProgressStorageKey(){ return pendingProgressPrefix() + progressTabId(); }
+function copyProgress(value){ return JSON.parse(JSON.stringify(value)); }
+function mergeProgress(first, second){
+  const merged = Object.assign(defaultProgress(), first || {});
+  const other = second || {};
+  merged.unlocked = Math.max(merged.unlocked || 1, other.unlocked || 1);
+  ['stars','best'].forEach(field=>{
+    merged[field] = Object.assign({}, merged[field] || {});
+    Object.keys(other[field] || {}).forEach(key=>{ merged[field][key] = Math.max(merged[field][key] || 0, other[field][key] || 0); });
+  });
+  merged.ecoBadges = Object.assign({}, merged.ecoBadges || {}, other.ecoBadges || {});
+  return merged;
+}
+function progressCovers(snapshot, candidate){
+  if(!candidate) return true;
+  if((snapshot.unlocked || 1) < (candidate.unlocked || 1)) return false;
+  for(const field of ['stars','best']){
+    for(const key of Object.keys(candidate[field] || {})) if((snapshot[field] || {})[key] < candidate[field][key]) return false;
+  }
+  for(const key of Object.keys(candidate.ecoBadges || {})) if(candidate.ecoBadges[key] && !(snapshot.ecoBadges || {})[key]) return false;
+  return true;
+}
+function pendingProgressRecords(){
+  const records = [];
+  const prefix = pendingProgressPrefix();
   try{
-    const r = localStorage.getItem('progress');
-    if(r) progress = Object.assign(progress, JSON.parse(r));
+    for(let index=0; index<localStorage.length; index++){
+      const key = localStorage.key(index);
+      if(key && key.startsWith(prefix)){
+        const record = JSON.parse(localStorage.getItem(key));
+        if(record && record.progress && Number.isInteger(record.generation)) records.push({key, record});
+      }
+    }
+  }catch(e){}
+  return records;
+}
+function removeCoveredPendingProgress(snapshot, generation){
+  pendingProgressRecords().forEach(item=>{
+    if(item.record.generation === generation && progressCovers(snapshot, item.record.progress)) localStorage.removeItem(item.key);
+  });
+}
+function clearStalePendingProgress(generation){
+  pendingProgressRecords().forEach(item=>{ if(item.record.generation !== generation) localStorage.removeItem(item.key); });
+}
+function clearPendingProgress(){ pendingProgressRecords().forEach(item=>localStorage.removeItem(item.key)); }
+async function loadProgress(){
+  if(!authenticatedUser) return;
+  try{
+    const r = localStorage.getItem(progressStorageKey());
+    if(r) progress = Object.assign(defaultProgress(), JSON.parse(r));
   }catch(e){}
 }
+async function requestAccountProgress(action, payload){
+  const response = await fetch(accountApiEndpoints[action], {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    credentials: 'same-origin',
+    body: JSON.stringify(payload || {})
+  });
+  const result = await response.json();
+  if(!response.ok){
+    const error = new Error(result.error || 'Progress request failed');
+    error.status = response.status;
+    error.payload = result;
+    throw error;
+  }
+  return result;
+}
+async function loadAccountProgress(){
+  if(!authenticatedUser) return;
+  try{
+    let pending = null;
+    let accountCache = null;
+    try{ const raw = localStorage.getItem(progressStorageKey()); if(raw) accountCache = JSON.parse(raw); }catch(e){}
+    const result = await requestAccountProgress('progress_load');
+    progressRevision = result.revision || 0;
+    progressGeneration = result.generation || 0;
+    const pendingRecords = pendingProgressRecords();
+    const matchingPending = pendingRecords.filter(item=>item.record.generation === progressGeneration);
+    if(matchingPending.length) pending = matchingPending.map(item=>item.record.progress).reduce((merged, item)=>mergeProgress(merged, item));
+    clearStalePendingProgress(progressGeneration);
+    if(result.progress){
+      progress = Object.assign(defaultProgress(), result.progress);
+      if(pending){ progress = mergeProgress(progress, pending); }
+    } else {
+      progress = mergeProgress(accountCache, pending ? pending : null);
+    }
+    localStorage.setItem(progressStorageKey(), JSON.stringify(progress));
+    if(!result.progress || pending){ await saveProgress(); }
+  }catch(e){
+    showAccountMessage('Прогресс пока сохранён только на этом устройстве. Повтори позже.', 'error');
+  }
+}
+async function persistAccountProgress(snapshot, allowConflictRetry){
+  try{
+    const result = await requestAccountProgress('progress_save', {progress: snapshot, revision: progressRevision, generation: progressGeneration});
+    progressRevision = result.revision;
+    progressGeneration = result.generation;
+    removeCoveredPendingProgress(snapshot, progressGeneration);
+    return true;
+  }catch(e){
+    if(e.status === 409 && allowConflictRetry && e.payload){
+      if((e.payload.generation || 0) !== progressGeneration){
+        progressRevision = e.payload.revision || 0;
+        progressGeneration = e.payload.generation || 0;
+        progress = Object.assign(defaultProgress(), e.payload.progress || {});
+        clearStalePendingProgress(progressGeneration);
+        localStorage.setItem(progressStorageKey(), JSON.stringify(progress));
+        return false;
+      }
+      progressRevision = e.payload.revision || 0;
+      progress = mergeProgress(e.payload.progress, snapshot);
+      localStorage.setItem(progressStorageKey(), JSON.stringify(progress));
+      return persistAccountProgress(copyProgress(progress), false);
+    }
+    try{ localStorage.setItem(pendingProgressStorageKey(), JSON.stringify({progress: snapshot, generation: progressGeneration})); }catch(error){}
+    showAccountMessage('Не удалось сохранить прогресс на сервере. Он будет повторён позже.', 'error');
+    throw e;
+  }
+}
 async function saveProgress(){
-  try{ localStorage.setItem('progress', JSON.stringify(progress)); }catch(e){}
+  try{ localStorage.setItem(progressStorageKey(), JSON.stringify(progress)); }catch(e){}
+  if(!authenticatedUser) return true;
+  progressSaveQueue = progressSaveQueue.catch(()=>false).then(()=>persistAccountProgress(copyProgress(progress), true));
+  try{ return await progressSaveQueue; }catch(e){ return false; }
 }
 
 /* ============ MAP RENDER ============ */
@@ -867,6 +1001,21 @@ function showScreen(name){
 }
 
 document.getElementById('back-btn').onclick = () => showScreen('map');
+document.getElementById('reset-btn').onclick = async () => {
+  if(!confirm('Сбросить сохранённый прогресс этого аккаунта?')) return;
+  if(!authenticatedUser) return;
+  progressSaveQueue = progressSaveQueue.catch(()=>false).then(async ()=>{
+    const result = await requestAccountProgress('progress_reset', {revision: progressRevision, generation: progressGeneration});
+    progress = defaultProgress();
+    progressRevision = result.revision;
+    progressGeneration = result.generation;
+    localStorage.setItem(progressStorageKey(), JSON.stringify(progress));
+    clearPendingProgress();
+    renderMap();
+    renderEcoMap();
+  });
+  await progressSaveQueue;
+};
 document.getElementById('retry-btn').onclick = () => startLevel(game.lvl.id);
 document.getElementById('next-btn').onclick = () => startLevel(Math.min(game.lvl.id+1, LEVELS.length));
 document.getElementById('eco-entry-btn').onclick = () => showScreen('eco-map');
@@ -885,7 +1034,6 @@ window.addEventListener('keydown', (e)=>{
 
 /* ============ INIT ============ */
 (async function init(){
-  await loadProgress();
   renderMap();
   document.getElementById('eco-entry-thumb').innerHTML = ecobotSVG(52);
   restoreAccountSession();
