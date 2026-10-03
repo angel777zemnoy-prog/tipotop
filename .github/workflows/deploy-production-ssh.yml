@@ -88,8 +88,8 @@ jobs:
                echo "SSH deployment user must belong to www-data." >&2
                exit 1
              }
-             sudo -n chgrp www-data /var/www/tipotop.ru /var/www/tipotop.ru/releases
-             sudo -n chmod 0750 /var/www/tipotop.ru /var/www/tipotop.ru/releases'
+             chgrp www-data /var/www/tipotop.ru /var/www/tipotop.ru/releases
+             chmod g+rx /var/www/tipotop.ru /var/www/tipotop.ru/releases'
 
       - name: Upload immutable release
         env:
