@@ -27,11 +27,21 @@ try {
             window_started_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6)
         )"
     );
+    $db->exec(
+        "CREATE TABLE IF NOT EXISTS user_progress (
+            user_uuid CHAR(36) CHARACTER SET ascii COLLATE ascii_general_ci PRIMARY KEY,
+            progress_json JSON NOT NULL,
+            revision BIGINT UNSIGNED NOT NULL DEFAULT 0,
+            generation BIGINT UNSIGNED NOT NULL DEFAULT 0,
+            updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+            CONSTRAINT user_progress_user_fk FOREIGN KEY (user_uuid) REFERENCES users (uuid) ON DELETE CASCADE
+        )"
+    );
     $tableCheck = $db->prepare(
         'SELECT table_name FROM information_schema.tables
          WHERE table_schema = DATABASE() AND table_name = :table_name LIMIT 1'
     );
-    foreach (array('users', 'login_rate_limits') as $table) {
+    foreach (array('users', 'login_rate_limits', 'user_progress') as $table) {
         $tableCheck->execute(array(':table_name' => $table));
         if ($tableCheck->fetchColumn() === false) {
             throw new RuntimeException('Required table is missing after migration: ' . $table);
