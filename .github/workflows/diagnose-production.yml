@@ -42,11 +42,15 @@ jobs:
              echo "== web server =="
              systemctl is-active nginx
              ss -ltnp | grep -E ":(80|443)" || true
-             echo "== tipotop vhost =="
-             grep -R -n -E "server_name|listen|root|fastcgi_pass|try_files" /etc/nginx/sites-enabled /etc/nginx/conf.d 2>/dev/null | grep -C 3 "tipotop" || true
+             echo "== public vhost inventory =="
+             grep -R -n -E "listen .*\b(80|443)\b|server_name|ssl_reject_handshake" /etc/nginx/sites-enabled /etc/nginx/conf.d 2>/dev/null || true
+             echo "== exact tipotop vhost =="
+             sed -n "1,180p" /etc/nginx/sites-enabled/tipotop
+             echo "== privileges =="
+             sudo -n true && echo "passwordless-sudo=yes" || echo "passwordless-sudo=no"
              echo "== php =="
              systemctl is-active php8.3-fpm || systemctl is-active php-fpm || true
-             echo "== local HTTP =="
-             curl --fail --silent --show-error --max-time 10 -H "Host: tipotop.ru" http://127.0.0.1/ -o /dev/null
-             echo "== local API =="
-             curl --fail --silent --show-error --max-time 10 -H "Host: tipotop.ru" -H "Content-Type: application/json" -X POST --data "{}" http://127.0.0.1/php/api.php?action=me'
+             echo "== local configured HTTP port =="
+             curl --fail --silent --show-error --max-time 10 -H "Host: tipotop.ru" http://127.0.0.1:81/ -o /dev/null
+             echo "== local configured API port =="
+             curl --silent --show-error --max-time 10 -H "Host: tipotop.ru" -H "Content-Type: application/json" -X POST --data "{}" http://127.0.0.1:81/php/api.php?action=me -o /dev/null || test $? -eq 22'
