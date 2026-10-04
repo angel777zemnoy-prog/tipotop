@@ -48,6 +48,8 @@ jobs:
              sed -n "1,180p" /etc/nginx/sites-enabled/tipotop
              echo "== privileges =="
              sudo -n true && echo "passwordless-sudo=yes" || echo "passwordless-sudo=no"
+             test -w /etc/nginx/sites-enabled/tipotop && echo "tipotop-vhost-writable=yes" || echo "tipotop-vhost-writable=no"
+             test -w /etc/nginx/sites-available/tipotop && echo "tipotop-source-writable=yes" || echo "tipotop-source-writable=no"
              echo "== php =="
              systemctl is-active php8.3-fpm || systemctl is-active php-fpm || true
              echo "== local configured HTTP port =="
