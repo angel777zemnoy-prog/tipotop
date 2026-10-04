@@ -1,0 +1,52 @@
+name: Diagnose Tipotop production
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Configure verified SSH access
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.TIPOTOP_SSH_PRIVATE_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$SSH_PRIVATE_KEY"
+          install -d -m 0700 "$HOME/.ssh"
+          printf '%s\n' "$SSH_PRIVATE_KEY" > "$HOME/.ssh/id_ed25519"
+          chmod 0600 "$HOME/.ssh/id_ed25519"
+          cat > "$HOME/.ssh/known_hosts" <<'EOF'
+          186.246.50.81 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHS9QYIggKOV/7Wz8fAniF4B4Lhbwc27wCaLcDX+tukm
+          EOF
+          chmod 0600 "$HOME/.ssh/known_hosts"
+
+      - name: Inspect web and PHP routing
+        env:
+          SSH_HOST: ${{ secrets.TIPOTOP_SSH_HOST }}
+          SSH_USER: ${{ secrets.TIPOTOP_SSH_USER }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$SSH_HOST"
+          test -n "$SSH_USER"
+          ssh -i "$HOME/.ssh/id_ed25519" -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            "${SSH_USER}@${SSH_HOST}" \
+            'set -eu
+             echo "== current =="
+             readlink -f /var/www/tipotop.ru/current
+             echo "== web server =="
+             systemctl is-active nginx
+             ss -ltnp | grep -E ":(80|443)" || true
+             echo "== tipotop vhost =="
+             grep -R -n -E "server_name|listen|root|fastcgi_pass|try_files" /etc/nginx/sites-enabled /etc/nginx/conf.d 2>/dev/null | grep -C 3 "tipotop" || true
+             echo "== php =="
+             systemctl is-active php8.3-fpm || systemctl is-active php-fpm || true
+             echo "== local HTTP =="
+             curl --fail --silent --show-error --max-time 10 -H "Host: tipotop.ru" http://127.0.0.1/ -o /dev/null
+             echo "== local API =="
+             curl --fail --silent --show-error --max-time 10 -H "Host: tipotop.ru" -H "Content-Type: application/json" -X POST --data "{}" http://127.0.0.1/php/api.php?action=me'
