@@ -4,10 +4,10 @@
 function app_config()
 {
     $config = array(
-        'dsn' => getenv('TIPOTOP_DB_DSN') ?: '',
-        'user' => getenv('TIPOTOP_DB_USER') ?: '',
-        'password' => getenv('TIPOTOP_DB_PASSWORD') ?: '',
-        'environment' => getenv('TIPOTOP_APP_ENV') ?: 'production',
+        'dsn' => '',
+        'user' => '',
+        'password' => '',
+        'environment' => 'production',
     );
 
     $localConfig = __DIR__ . '/config.local.php';
@@ -15,6 +15,18 @@ function app_config()
         $localValues = require $localConfig;
         if (is_array($localValues)) {
             $config = array_merge($config, $localValues);
+        }
+    }
+
+    $environment = array(
+        'dsn' => getenv('TIPOTOP_DB_DSN'),
+        'user' => getenv('TIPOTOP_DB_USER'),
+        'password' => getenv('TIPOTOP_DB_PASSWORD'),
+        'environment' => getenv('TIPOTOP_APP_ENV'),
+    );
+    foreach (array('dsn', 'user', 'password', 'environment') as $key) {
+        if ($environment[$key] !== false && $environment[$key] !== '') {
+            $config[$key] = $environment[$key];
         }
     }
 

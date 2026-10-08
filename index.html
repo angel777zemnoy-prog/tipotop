@@ -980,6 +980,7 @@ async function finishLevel(){
   let stars = acc>=95 ? 3 : (acc>=80 ? 2 : 1);
   const lvlId = game.lvl.id;
   progress.stars[lvlId] = Math.max(progress.stars[lvlId]||0, stars);
+  progress.best[lvlId] = Math.max(progress.best[lvlId]||0, speed);
   if(lvlId === progress.unlocked && lvlId < LEVELS.length) progress.unlocked = lvlId + 1;
   await saveProgress();
 

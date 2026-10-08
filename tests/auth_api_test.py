@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PASSWORD_FILE = Path('/root/.hermes/tipotop-test/mysql-password')
 PORT = 18731
 BASE_URL = 'http://127.0.0.1:{}/php/api.php'.format(PORT)
+DB_PORT = os.environ.get('TIPOTOP_TEST_DB_PORT', '3307')
 
 
 def fail(message):
@@ -26,7 +27,10 @@ def request_json(opener, action, payload):
     request = urllib.request.Request(
         BASE_URL + '?action=' + action,
         data=body,
-        headers={'Content-Type': 'application/json'},
+        headers={
+            'Content-Type': 'application/json',
+            'Origin': 'http://127.0.0.1:{}'.format(PORT),
+        },
         method='POST',
     )
     try:
@@ -45,7 +49,7 @@ def main():
 
     environment = os.environ.copy()
     environment.update({
-        'TIPOTOP_DB_DSN': 'mysql:host=127.0.0.1;port=3307;dbname=tipotop_auth_test;charset=utf8mb4',
+        'TIPOTOP_DB_DSN': 'mysql:host=127.0.0.1;port={};dbname=tipotop_auth_test;charset=utf8mb4'.format(DB_PORT),
         'TIPOTOP_DB_USER': 'tipotop_test',
         'TIPOTOP_DB_PASSWORD': PASSWORD_FILE.read_text().strip(),
         'TIPOTOP_APP_ENV': 'test',
@@ -76,8 +80,8 @@ def main():
     reset_environment['MYSQL_PWD'] = environment['TIPOTOP_DB_PASSWORD']
     reset = subprocess.run(
         [
-            'mysql', '--protocol=tcp', '-h', '127.0.0.1', '-P', '3307', '-u', 'tipotop_test',
-            'tipotop_auth_test', '-e', 'TRUNCATE TABLE users; TRUNCATE TABLE login_rate_limits',
+            'mysql', '--protocol=tcp', '-h', '127.0.0.1', '-P', DB_PORT, '-u', 'tipotop_test',
+            'tipotop_auth_test', '-e', 'SET FOREIGN_KEY_CHECKS = 0; TRUNCATE TABLE user_progress; TRUNCATE TABLE users; TRUNCATE TABLE login_rate_limits; SET FOREIGN_KEY_CHECKS = 1',
         ],
         env=reset_environment, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
     )
@@ -105,8 +109,8 @@ def main():
 
     reset = subprocess.run(
         [
-            'mysql', '--protocol=tcp', '-h', '127.0.0.1', '-P', '3307', '-u', 'tipotop_test',
-            'tipotop_auth_test', '-e', 'TRUNCATE TABLE users; TRUNCATE TABLE login_rate_limits',
+            'mysql', '--protocol=tcp', '-h', '127.0.0.1', '-P', DB_PORT, '-u', 'tipotop_test',
+            'tipotop_auth_test', '-e', 'SET FOREIGN_KEY_CHECKS = 0; TRUNCATE TABLE user_progress; TRUNCATE TABLE users; TRUNCATE TABLE login_rate_limits; SET FOREIGN_KEY_CHECKS = 1',
         ],
         env=reset_environment, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
     )
@@ -151,6 +155,28 @@ def main():
         if status != 200 or body.get('uuid') != user_uuid:
             fail('The authenticated session must return the same UUID.')
 
+        saved_progress = {
+            'unlocked': 3,
+            'stars': {'1': 3, '2': 2},
+            'best': {'1': 120, '2': 95},
+            'ecoBadges': {'1': True},
+        }
+        status, body = request_json(opener, 'progress_save', {
+            'progress': saved_progress,
+            'revision': 0,
+            'generation': 0,
+        })
+        if status != 200 or body.get('revision') != 1:
+            fail('Saving completed-level progress must return revision 1, got {}: {}.'.format(status, body))
+
+        second_device = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        status, body = request_json(second_device, 'login', {'login': 'player01', 'password': '123456'})
+        if status != 200 or body.get('uuid') != user_uuid:
+            fail('A second browser must authenticate the original account.')
+        status, body = request_json(second_device, 'progress_load', {})
+        if status != 200 or body.get('progress') != saved_progress or body.get('revision') != 1:
+            fail('A second browser must receive the saved level status and results, got {}: {}.'.format(status, body))
+
         for _ in range(5):
             status, body = request_json(opener, 'login', {'login': 'player01', 'password': '000000'})
             if status != 401:
@@ -164,7 +190,7 @@ def main():
         if status != 429:
             fail('The correct password must also be rejected while the account rate limit is active.')
 
-        print('PASS: registration, unique suffix, validation, and login')
+        print('PASS: registration, login, and cross-browser progress restoration')
     finally:
         server.terminate()
         try:
