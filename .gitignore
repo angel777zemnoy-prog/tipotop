@@ -1,0 +1,19 @@
+# Private runtime configuration must be transferred out of band.
+.env
+.env.*
+php/config.local.php
+*.cnf
+*.pem
+*.key
+
+# Production schema/data packages and extracted SQL are never committed.
+*.sql
+*.sql.gz
+*.sql.zip
+*.zip
+*.dump
+private-transfer/
+
+# Python test caches.
+__pycache__/
+*.py[cod]
