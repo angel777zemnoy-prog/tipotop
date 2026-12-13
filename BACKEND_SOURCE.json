@@ -1,0 +1,15 @@
+{
+  "source": "Production current/php, read-only capture",
+  "source_release": "2424592cc24776203edfbe39868d95ff7c1a5842",
+  "source_code_modified": false,
+  "files": {
+    "php/api.php": {"sha256": "84854d38dd30fdef4f3977cc9c112872e7f2c64e763d15f40ff2debd15105f90", "bytes": 16573},
+    "php/bootstrap.php": {"sha256": "a755b5d9f49775f4ed0e9c24fa6db635131cd458df64e0360bbaea7fdcf6994b", "bytes": 5514},
+    "php/gift-code.php": {"sha256": "62f40c9c2b58fe1733ef10f6d44106dd091a171c4c2ab0907b5b19a270f8f53d", "bytes": 4178},
+    "php/migrate.php": {"sha256": "0fbe70528c43ad95b74bc8fa3cce1603e52ff21701aa0555f5deec714a229d06", "bytes": 3319}
+  },
+  "excluded": ["php/config.local.php"],
+  "added_template_not_from_production": "php/config.example.php",
+  "real_database_exported": false,
+  "real_database_restore_verified": false
+}
