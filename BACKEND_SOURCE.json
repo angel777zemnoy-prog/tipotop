@@ -10,6 +10,8 @@
   },
   "excluded": ["php/config.local.php"],
   "added_template_not_from_production": "php/config.example.php",
-  "real_database_exported": false,
+  "real_database_exported": true,
+  "database_export_artifact": "export_db",
+  "database_export_scope": "All six base tables and rows; events excluded; stored-program visibility unverified",
   "real_database_restore_verified": false
 }
